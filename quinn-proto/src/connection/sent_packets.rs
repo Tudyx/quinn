@@ -208,7 +208,7 @@ impl Chunk {
 /// Maximum number of slots per chunk.
 ///
 /// Chosen using benchmarks for [`SentPackets`] as well as end-to-end throughput benchmarks.
-const CHUNK_SIZE: usize = 64;
+const CHUNK_SIZE: usize = 16;
 
 /// Occupancy of a [`Chunk`]'s slots: bit `i` is set if slot `i` holds an entry.
 #[derive(Clone, Copy, Default)]
@@ -539,8 +539,14 @@ mod tests {
 
         // Oldest, newest and middle entries resolve through different paths.
         assert_eq!(m.get(0).map(|p| p.size), Some(0));
-        assert_eq!(m.get(4 * CHUNK_SIZE as u64 - 1).map(|p| p.size), Some(255));
-        assert_eq!(m.get(CHUNK_SIZE as u64 + 1).map(|p| p.size), Some(65));
+        assert_eq!(
+            m.get(4 * CHUNK_SIZE as u64 - 1).map(|p| p.size),
+            Some(4 * CHUNK_SIZE as u16 - 1)
+        );
+        assert_eq!(
+            m.get(CHUNK_SIZE as u64 + 1).map(|p| p.size),
+            Some(CHUNK_SIZE as u16 + 1)
+        );
 
         // Drain the first chunk.
         for pn in 0..CHUNK_SIZE as u64 {
@@ -555,17 +561,21 @@ mod tests {
 
         // Mutable access on the new first chunk.
         m.get_mut(CHUNK_SIZE as u64).unwrap().size += 100;
-        assert_eq!(m.get(CHUNK_SIZE as u64).map(|p| p.size), Some(164));
+        assert_eq!(
+            m.get(CHUNK_SIZE as u64).map(|p| p.size),
+            Some(CHUNK_SIZE as u16 + 100)
+        );
 
         // Removal in the first chunk.
-        assert_eq!(m.remove(70).map(|p| p.size), Some(70));
-        assert!(m.remove(70).is_none());
+        let pn = CHUNK_SIZE as u64 + 6;
+        assert_eq!(m.remove(pn).map(|p| p.size), Some(pn as u16));
+        assert!(m.remove(pn).is_none());
         assert_eq!(m.chunks.len(), 3);
 
         // Middle removal.
         assert_eq!(
             m.remove(3 * CHUNK_SIZE as u64 - 1).map(|p| p.size),
-            Some(191)
+            Some(3 * CHUNK_SIZE as u16 - 1)
         );
     }
 
